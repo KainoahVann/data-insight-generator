@@ -1,0 +1,10 @@
+To run: 
+
+1. install dependancies 
+- pip install flask pandas numpy groq
+
+2. Set Groq API Key
+- export GROQ_API_KEY='your_key_here'
+
+3. Run program
+python app.y 

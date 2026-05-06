@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dataset Insight Generator</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #111111;
+      --surface:     #1a1a1a;
+      --surface-alt: #222222;
+      --border:      #2e2e2e;
+      --text:        #e8e8e8;
+      --text-muted:  #a8a8a8;
+      --text-dim:    #686868;
+      --accent:      #d4d4d4;
+      --error-bg:    #1f1010;
+      --error-border:#5c2020;
+      --error-text:  #c87070;
+    }
+
+    body {
+      font-family: 'Courier New', Courier, monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 20px 80px;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    header {
+      width: 100%;
+      max-width: 720px;
+      margin-bottom: 36px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 20px;
+    }
+    header h1 {
+      font-size: 1.1rem;
+      font-weight: normal;
+      letter-spacing: 0.04em;
+      color: var(--text);
+    }
+
+    /* ── Cards ──────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 28px;
+      width: 100%;
+      max-width: 720px;
+      margin-bottom: 16px;
+    }
+
+    /* ── Drop zone ──────────────────────────────────────────── */
+    #drop-zone {
+      border: 1px dashed var(--border);
+      border-radius: 4px;
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+    #drop-zone:hover,
+    #drop-zone.drag-over {
+      border-color: var(--text-muted);
+      background: var(--surface-alt);
+    }
+    #drop-zone .browse { color: var(--text); text-decoration: underline; cursor: pointer; }
+    #drop-zone small { display: block; margin-top: 6px; color: var(--text-dim); font-size: 0.78rem; }
+    #file-input { display: none; }
+
+    #file-selected {
+      display: none;
+      margin-top: 12px;
+      padding: 8px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    /* ── Buttons ────────────────────────────────────────────── */
+    #analyze-btn {
+      display: block;
+      width: 100%;
+      margin-top: 16px;
+      padding: 12px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: normal;
+      letter-spacing: 0.04em;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    #analyze-btn:hover:not(:disabled) {
+      border-color: var(--text-muted);
+      background: #282828;
+    }
+    #analyze-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    #download-btn {
+      margin-top: 14px;
+      padding: 9px 20px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.82rem;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    #download-btn:hover {
+      border-color: var(--text-muted);
+      color: var(--text);
+    }
+
+    /* ── Section labels ─────────────────────────────────────── */
+    .section-label {
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 14px;
+    }
+
+    /* ── Progress steps ─────────────────────────────────────── */
+    #progress-section { display: none; }
+    .progress-step {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+    .progress-step:last-child { border-bottom: none; }
+    .step-label { flex: 1; }
+    .step-status { font-size: 0.78rem; }
+    .status-waiting { color: var(--text-dim); }
+    .status-running { color: var(--text-muted); }
+    .status-done    { color: var(--text); }
+    .status-error   { color: var(--error-text); }
+
+    /* ── Stats ──────────────────────────────────────────────── */
+    #stats-section { display: none; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .stat-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 14px 12px;
+      text-align: center;
+    }
+    .stat-box .val { font-size: 1.3rem; color: var(--text); }
+    .stat-box .lbl { font-size: 0.72rem; color: var(--text-dim); margin-top: 4px; letter-spacing: 0.04em; }
+
+    /* ── Tables ─────────────────────────────────────────────── */
+    .col-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .col-table th {
+      text-align: left;
+      padding: 7px 10px;
+      background: var(--surface-alt);
+      color: var(--text-dim);
+      font-weight: normal;
+      letter-spacing: 0.04em;
+      border-bottom: 1px solid var(--border);
+    }
+    .col-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .col-table tr:last-child td { border-bottom: none; }
+    .col-table tr:hover td { background: var(--surface-alt); }
+
+    .corr-pos { color: var(--text); }
+    .corr-neg { color: var(--text-muted); }
+
+    /* ── Report ─────────────────────────────────────────────── */
+    #report-section { display: none; }
+    #report-text {
+      white-space: pre-wrap;
+      font-size: 0.82rem;
+      line-height: 1.8;
+      color: var(--text-muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 20px;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+    #report-text::-webkit-scrollbar { width: 6px; }
+    #report-text::-webkit-scrollbar-track { background: transparent; }
+    #report-text::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ── Error ──────────────────────────────────────────────── */
+    #error-box {
+      display: none;
+      background: var(--error-bg);
+      border: 1px solid var(--error-border);
+      color: var(--error-text);
+      padding: 12px 16px;
+      border-radius: 4px;
+      font-size: 0.82rem;
+      margin-top: 12px;
+      white-space: pre-wrap;
+    }
+
+    /* ── Spinner ────────────────────────────────────────────── */
+    .spinner {
+      display: inline-block;
+      width: 12px; height: 12px;
+      border: 1px solid var(--border);
+      border-top-color: var(--text-muted);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Table sub-section spacing ──────────────────────────── */
+    .subsection { margin-top: 22px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Dataset Insight Generator</h1>
+</header>
+
+<!-- Upload -->
+<div class="card">
+  <div id="drop-zone">
+    Drag and drop a CSV file here, or <span class="browse">click to browse</span>
+    <small>.csv files only — up to 16 MB</small>
+  </div>
+  <input type="file" id="file-input" accept=".csv" />
+  <div id="file-selected"><span id="file-name"></span></div>
+  <button id="analyze-btn" disabled>Run Analysis</button>
+  <div id="error-box"></div>
+</div>
+
+<!-- Progress -->
+<div class="card" id="progress-section">
+  <div class="section-label">Processing</div>
+  <div class="progress-step">
+    <span class="step-label">Reading and parsing CSV</span>
+    <span class="step-status status-waiting" id="step1-status">—</span>
+  </div>
+  <div class="progress-step">
+    <span class="step-label">Computing statistics</span>
+    <span class="step-status status-waiting" id="step2-status">—</span>
+  </div>
+  <div class="progress-step">
+    <span class="step-label">Generating report</span>
+    <span class="step-status status-waiting" id="step3-status">—</span>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="card" id="stats-section">
+  <div class="section-label">Statistics</div>
+  <div class="stats-grid" id="stats-grid"></div>
+
+  <div id="numeric-table-wrap" class="subsection" style="display:none">
+    <div class="section-label">Numeric Columns</div>
+    <table class="col-table">
+      <thead>
+        <tr>
+          <th>Column</th><th>Mean</th><th>Median</th><th>Std Dev</th>
+          <th>Min</th><th>Max</th><th>Outliers</th>
+        </tr>
+      </thead>
+      <tbody id="numeric-tbody"></tbody>
+    </table>
+  </div>
+
+  <div id="corr-wrap" class="subsection" style="display:none">
+    <div class="section-label">Top Correlations</div>
+    <table class="col-table">
+      <thead>
+        <tr><th>Column A</th><th>Column B</th><th>r</th><th>Strength</th></tr>
+      </thead>
+      <tbody id="corr-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Report -->
+<div class="card" id="report-section">
+  <div class="section-label">Report</div>
+  <div id="report-text"></div>
+  <button id="download-btn">Download (.txt)</button>
+</div>
+
+<script>
+  let selectedFile = null;
+  let lastReport = "";
+  let lastFilename = "";
+
+  const dropZone     = document.getElementById("drop-zone");
+  const fileInput    = document.getElementById("file-input");
+  const fileSelected = document.getElementById("file-selected");
+  const fileName     = document.getElementById("file-name");
+  const analyzeBtn   = document.getElementById("analyze-btn");
+  const errorBox     = document.getElementById("error-box");
+
+  dropZone.addEventListener("click", () => fileInput.click());
+  dropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropZone.classList.add("drag-over");
+  });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    const f = e.dataTransfer.files[0];
+    if (f && f.name.endsWith(".csv")) setFile(f);
+    else showError("Please drop a .csv file.");
+  });
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) setFile(fileInput.files[0]);
+  });
+
+  function setFile(f) {
+    selectedFile = f;
+    fileName.textContent = f.name + " (" + (f.size / 1024).toFixed(1) + " KB)";
+    fileSelected.style.display = "block";
+    analyzeBtn.disabled = false;
+    hideError();
+  }
+
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.style.display = "block";
+  }
+  function hideError() { errorBox.style.display = "none"; }
+
+  function setStep(n, state) {
+    const el = document.getElementById("step" + n + "-status");
+    el.className = "step-status";
+    if (state === "running") {
+      el.classList.add("status-running");
+      el.innerHTML = '<span class="spinner"></span>running';
+    } else if (state === "done") {
+      el.classList.add("status-done");
+      el.textContent = "done";
+    } else if (state === "error") {
+      el.classList.add("status-error");
+      el.textContent = "error";
+    } else {
+      el.classList.add("status-waiting");
+      el.textContent = "—";
+    }
+  }
+
+  analyzeBtn.addEventListener("click", async () => {
+    if (!selectedFile) return;
+    hideError();
+
+    document.getElementById("progress-section").style.display = "block";
+    document.getElementById("stats-section").style.display = "none";
+    document.getElementById("report-section").style.display = "none";
+    document.getElementById("numeric-table-wrap").style.display = "none";
+    document.getElementById("corr-wrap").style.display = "none";
+    setStep(1, "running"); setStep(2, "waiting"); setStep(3, "waiting");
+    analyzeBtn.disabled = true;
+
+    const formData = new FormData();
+    formData.append("file", selectedFile);
+
+    try {
+      await new Promise(r => setTimeout(r, 150));
+      setStep(1, "done"); setStep(2, "running");
+      await new Promise(r => setTimeout(r, 300));
+      setStep(2, "done"); setStep(3, "running");
+
+      const res = await fetch("/analyze", { method: "POST", body: formData });
+      const data = await res.json();
+
+      if (!res.ok || data.error) {
+        setStep(3, "error");
+        showError(data.error || "Server error");
+        analyzeBtn.disabled = false;
+        return;
+      }
+
+      if (data.report.startsWith("ERROR:")) {
+        setStep(3, "error");
+        showError(data.report);
+        analyzeBtn.disabled = false;
+        return;
+      }
+
+      setStep(3, "done");
+      lastReport   = data.report;
+      lastFilename = data.filename;
+
+      renderStats(data.stats);
+      renderReport(data.report);
+    } catch (err) {
+      setStep(3, "error");
+      showError("Request failed: " + err.message);
+    }
+
+    analyzeBtn.disabled = false;
+  });
+
+  function renderStats(s) {
+    const grid = document.getElementById("stats-grid");
+    const missingTotal = Object.values(s.missing_values).reduce((a, b) => a + b, 0);
+    grid.innerHTML = `
+      <div class="stat-box"><div class="val">${s.row_count.toLocaleString()}</div><div class="lbl">Rows</div></div>
+      <div class="stat-box"><div class="val">${s.column_count}</div><div class="lbl">Columns</div></div>
+      <div class="stat-box"><div class="val">${s.numeric_columns.length}</div><div class="lbl">Numeric</div></div>
+      <div class="stat-box"><div class="val">${s.categorical_columns.length}</div><div class="lbl">Categorical</div></div>
+      <div class="stat-box"><div class="val">${missingTotal}</div><div class="lbl">Missing</div></div>
+      <div class="stat-box"><div class="val">${s.top_correlations.length}</div><div class="lbl">Correlations</div></div>
+    `;
+
+    if (s.numeric_columns.length > 0) {
+      const tbody = document.getElementById("numeric-tbody");
+      tbody.innerHTML = "";
+      for (const [col, st] of Object.entries(s.numeric_stats)) {
+        tbody.innerHTML += `<tr>
+          <td>${col}</td><td>${st.mean}</td><td>${st.median}</td>
+          <td>${st.std_dev}</td><td>${st.min}</td><td>${st.max}</td>
+          <td>${st.outlier_count}</td>
+        </tr>`;
+      }
+      document.getElementById("numeric-table-wrap").style.display = "block";
+    }
+
+    if (s.top_correlations.length > 0) {
+      const ctbody = document.getElementById("corr-tbody");
+      ctbody.innerHTML = "";
+      for (const p of s.top_correlations) {
+        const cls = p.correlation >= 0 ? "corr-pos" : "corr-neg";
+        ctbody.innerHTML += `<tr>
+          <td>${p.col_a}</td><td>${p.col_b}</td>
+          <td class="${cls}">${p.correlation}</td>
+          <td>${p.strength}</td>
+        </tr>`;
+      }
+      document.getElementById("corr-wrap").style.display = "block";
+    }
+
+    document.getElementById("stats-section").style.display = "block";
+  }
+
+  function renderReport(text) {
+    document.getElementById("report-text").textContent = text;
+    document.getElementById("report-section").style.display = "block";
+    document.getElementById("report-section").scrollIntoView({ behavior: "smooth" });
+  }
+
+  document.getElementById("download-btn").addEventListener("click", async () => {
+    const res = await fetch("/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ report: lastReport, filename: lastFilename })
+    });
+    const blob = await res.blob();
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement("a");
+    a.href = url;
+    a.download = lastFilename.replace(".csv", "") + "_insight_report.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+</script>
+</body>
+</html>
